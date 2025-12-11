@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-TW" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>座位隨機分配與簽到系統</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    .seat-card {
+      transition: all 0.3s ease;
+    }
+    
+    .seat-card:hover {
+      transform: translateY(-4px);
+    }
+    
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.8);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    
+    .animate-fade-in {
+      animation: fadeIn 0.3s ease forwards;
+    }
+
+    .checked-in {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+      color: white !important;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app-wrapper" class="h-full w-full overflow-auto" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+   <div class="min-h-full w-full px-6 py-8">
+    <header class="text-center mb-8">
+     <h1 id="main-title" class="text-5xl font-bold mb-2" style="color: #ffffff;">座位隨機分配與簽到系統</h1>
+     <p class="text-xl" style="color: #e0e7ff;">輕鬆為您的班級分配座位並追蹤簽到狀態</p>
+    </header>
+    <main class="max-w-6xl mx-auto">
+     <div class="rounded-2xl shadow-2xl p-8 mb-8" style="background: #ffffff;">
+      <div class="mb-6"><label for="student-input" id="input-label" class="block text-xl font-semibold mb-3" style="color: #4c1d95;">輸入學生名單（每行一個名字）</label> <textarea id="student-input" rows="6" class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none focus:ring-2 text-lg" style="border-color: #c4b5fd; background: #faf5ff; color: #4c1d95;" placeholder="王小明
+李小華
+張小美
+陳小強"></textarea>
+      </div>
+      <div class="flex gap-4 mb-4">
+       <div class="flex-1"><label for="rows-input" class="block text-lg font-semibold mb-2" style="color: #4c1d95;">行數</label> <input type="number" id="rows-input" min="1" max="10" value="4" class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none focus:ring-2 text-lg" style="border-color: #c4b5fd; background: #faf5ff; color: #4c1d95;">
+       </div>
+       <div class="flex-1"><label for="cols-input" class="block text-lg font-semibold mb-2" style="color: #4c1d95;">列數</label> <input type="number" id="cols-input" min="1" max="10" value="5" class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none focus:ring-2 text-lg" style="border-color: #c4b5fd; background: #faf5ff; color: #4c1d95;">
+       </div>
+      </div>
+      <div class="flex gap-4"><button id="assign-btn" class="flex-1 py-4 px-6 rounded-lg font-bold text-xl shadow-lg transition-all hover:shadow-xl" style="background: #667eea; color: #ffffff;"> 🎲 隨機分配座位 </button> <button id="clear-btn" class="py-4 px-6 rounded-lg font-bold text-xl shadow-lg transition-all hover:shadow-xl" style="background: #f3f4f6; color: #4b5563;"> 🗑�� 清除 </button>
+      </div>
+     </div>
+     <div id="stats-container" class="rounded-2xl shadow-2xl p-6 mb-8" style="background: #ffffff; display: none;">
+      <div class="flex justify-around items-center">
+       <div class="text-center">
+        <div class="text-3xl font-bold" style="color: #667eea;" id="total-students">
+         0
+        </div>
+        <div class="text-sm" style="color: #6b7280;">
+         總學生數
+        </div>
+       </div>
+       <div class="text-center">
+        <div class="text-3xl font-bold" style="color: #10b981;" id="checked-in-count">
+         0
+        </div>
+        <div class="text-sm" style="color: #6b7280;">
+         已簽到
+        </div>
+       </div>
+       <div class="text-center">
+        <div class="text-3xl font-bold" style="color: #ef4444;" id="not-checked-in-count">
+         0
+        </div>
+        <div class="text-sm" style="color: #6b7280;">
+         未簽到
+        </div>
+       </div>
+       <div class="text-center">
+        <div class="text-3xl font-bold" style="color: #667eea;" id="attendance-rate">
+         0%
+        </div>
+        <div class="text-sm" style="color: #6b7280;">
+         出席率
+        </div>
+       </div>
+      </div>
+     </div>
+     <div id="seats-container" class="rounded-2xl shadow-2xl p-8" style="background: #ffffff; display: none;">
+      <h2 class="text-3xl font-bold mb-6 text-center" style="color: #4c1d95;">座位配置與簽到</h2>
+      <div id="seats-grid" class="grid gap-4"></div>
+     </div>
+    </main>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      main_title: "座位隨機分配與簽到系統",
+      input_label: "輸入學生名單（每行一個名字）",
+      button_text: "🎲 隨機分配座位",
+      clear_button_text: "🗑️ 清除",
+      check_in_button_text: "✓ 簽到",
+      background_color: "#667eea",
+      card_color: "#ffffff",
+      text_color: "#4c1d95",
+      button_color: "#667eea",
+      secondary_color: "#f3f4f6",
+      font_family: "system-ui",
+      font_size: 16
+    };
+
+    let config = { ...defaultConfig };
+    let seatsData = [];
+    let isLoading = false;
+
+    const dataHandler = {
+      onDataChanged(data) {
+        seatsData = data;
+        updateStatsDisplay();
+        updateSeatsDisplay();
+      }
+    };
+
+    async function initializeDataSdk() {
+      if (window.dataSdk) {
+        const result = await window.dataSdk.init(dataHandler);
+        if (!result.isOk) {
+          console.error("Failed to initialize data SDK");
+        }
+      }
+    }
+
+    function shuffleArray(array) {
+      const newArray = [...array];
+      for (let i = newArray.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+      }
+      return newArray;
+    }
+
+    async function assignSeats() {
+      const input = document.getElementById('student-input').value.trim();
+      if (!input) {
+        showMessage('請輸入學生名單！', false);
+        return;
+      }
+
+      const students = input.split('\n')
+        .filter(name => name.trim() !== '')
+        .map(name => {
+          // 移除開頭的編號（例如：1號、2號、1. 、2. 等格式）
+          return name.replace(/^\d+[號\.\、\s]+/, '').trim();
+        })
+        .filter(name => name !== '');
+      const rows = parseInt(document.getElementById('rows-input').value);
+      const cols = parseInt(document.getElementById('cols-input').value);
+      const totalSeats = rows * cols;
+
+      if (students.length > totalSeats) {
+        showMessage(`座位不足！需要 ${students.length} 個座位，��只有 ${totalSeats} 個。`, false);
+        return;
+      }
+
+      if (students.length > 999) {
+        showMessage('學生數量超過�����（999人）！', false);
+        return;
+      }
+
+      if (seatsData.length >= 999) {
+        showMessage('座位記錄已達上限（999筆）！請先清除現有座位。', false);
+        return;
+      }
+
+      isLoading = true;
+      document.getElementById('assign-btn').disabled = true;
+      document.getElementById('assign-btn').style.opacity = '0.6';
+
+      const shuffled = shuffleArray(students);
+
+      for (let i = 0; i < shuffled.length; i++) {
+        const seatData = {
+          seat_number: i + 1,
+          student_name: shuffled[i],
+          checked_in: false,
+          check_in_time: ""
+        };
+
+        const result = await window.dataSdk.create(seatData);
+        if (!result.isOk) {
+          console.error("Failed to create seat:", result.error);
+          showMessage('建立座位失敗！', false);
+          isLoading = false;
+          document.getElementById('assign-btn').disabled = false;
+          document.getElementById('assign-btn').style.opacity = '1';
+          return;
+        }
+      }
+
+      isLoading = false;
+      document.getElementById('assign-btn').disabled = false;
+      document.getElementById('assign-btn').style.opacity = '1';
+
+      document.getElementById('seats-container').style.display = 'block';
+      document.getElementById('stats-container').style.display = 'block';
+      
+      showMessage('座位分配完成！', true);
+    }
+
+    async function toggleCheckIn(seat) {
+      if (isLoading) return;
+
+      isLoading = true;
+      const updatedSeat = {
+        ...seat,
+        checked_in: !seat.checked_in,
+        check_in_time: !seat.checked_in ? new Date().toISOString() : ""
+      };
+
+      const result = await window.dataSdk.update(updatedSeat);
+      isLoading = false;
+
+      if (!result.isOk) {
+        console.error("Failed to update check-in:", result.error);
+        showMessage('簽到更新失敗！', false);
+      }
+    }
+
+    function updateStatsDisplay() {
+      const totalStudents = seatsData.length;
+      const checkedInCount = seatsData.filter(s => s.checked_in).length;
+      const notCheckedInCount = totalStudents - checkedInCount;
+      const attendanceRate = totalStudents > 0 ? Math.round((checkedInCount / totalStudents) * 100) : 0;
+
+      document.getElementById('total-students').textContent = totalStudents;
+      document.getElementById('checked-in-count').textContent = checkedInCount;
+      document.getElementById('not-checked-in-count').textContent = notCheckedInCount;
+      document.getElementById('attendance-rate').textContent = `${attendanceRate}%`;
+    }
+
+    function updateSeatsDisplay() {
+      const rows = parseInt(document.getElementById('rows-input').value);
+      const cols = parseInt(document.getElementById('cols-input').value);
+      const seatsGrid = document.getElementById('seats-grid');
+
+      seatsGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+      const existingCards = new Map(
+        [...seatsGrid.children].map(el => [el.dataset.seatId, el])
+      );
+
+      seatsData.forEach(seat => {
+        const seatId = seat.__backendId;
+        
+        if (existingCards.has(seatId)) {
+          const card = existingCards.get(seatId);
+          updateSeatCard(card, seat);
+          existingCards.delete(seatId);
+        } else {
+          const newCard = createSeatCard(seat);
+          seatsGrid.appendChild(newCard);
+        }
+      });
+
+      existingCards.forEach(card => card.remove());
+    }
+
+    function createSeatCard(seat) {
+      const seatDiv = document.createElement('div');
+      seatDiv.className = 'seat-card rounded-xl p-6 text-center shadow-md animate-fade-in';
+      seatDiv.dataset.seatId = seat.__backendId;
+      
+      updateSeatCard(seatDiv, seat);
+      
+      return seatDiv;
+    }
+
+    function updateSeatCard(seatDiv, seat) {
+      if (seat.checked_in) {
+        seatDiv.className = 'seat-card rounded-xl p-6 text-center shadow-md checked-in';
+      } else {
+        seatDiv.className = 'seat-card rounded-xl p-6 text-center shadow-md';
+        seatDiv.style.background = config.card_color || defaultConfig.card_color;
+        seatDiv.style.border = `2px solid ${config.button_color || defaultConfig.button_color}`;
+      }
+
+      seatDiv.innerHTML = '';
+
+      const seatNumber = document.createElement('div');
+      seatNumber.className = 'text-sm font-semibold mb-2';
+      seatNumber.style.color = seat.checked_in ? '#ffffff' : (config.button_color || defaultConfig.button_color);
+      seatNumber.textContent = `座位 ${seat.seat_number}`;
+
+      const studentName = document.createElement('div');
+      studentName.className = 'text-xl font-bold mb-3';
+      studentName.style.color = seat.checked_in ? '#ffffff' : (config.text_color || defaultConfig.text_color);
+      studentName.style.fontFamily = `${config.font_family || defaultConfig.font_family}, system-ui, -apple-system, sans-serif`;
+      studentName.style.fontSize = `${(config.font_size || defaultConfig.font_size) * 1.25}px`;
+      studentName.textContent = seat.student_name;
+
+      const checkInBtn = document.createElement('button');
+      checkInBtn.className = 'w-full py-2 px-4 rounded-lg font-semibold transition-all';
+      checkInBtn.style.fontFamily = `${config.font_family || defaultConfig.font_family}, system-ui, -apple-system, sans-serif`;
+      checkInBtn.style.fontSize = `${(config.font_size || defaultConfig.font_size) * 0.875}px`;
+      
+      if (seat.checked_in) {
+        checkInBtn.textContent = '✓ 已簽到';
+        checkInBtn.style.background = 'rgba(255, 255, 255, 0.3)';
+        checkInBtn.style.color = '#ffffff';
+        
+        const timeDiv = document.createElement('div');
+        timeDiv.className = 'text-xs mt-2';
+        timeDiv.style.color = 'rgba(255, 255, 255, 0.9)';
+        const time = new Date(seat.check_in_time);
+        timeDiv.textContent = `${time.toLocaleTimeString('zh-TW')}`;
+        seatDiv.appendChild(seatNumber);
+        seatDiv.appendChild(studentName);
+        seatDiv.appendChild(checkInBtn);
+        seatDiv.appendChild(timeDiv);
+      } else {
+        checkInBtn.textContent = config.check_in_button_text || defaultConfig.check_in_button_text;
+        checkInBtn.style.background = config.button_color || defaultConfig.button_color;
+        checkInBtn.style.color = '#ffffff';
+        seatDiv.appendChild(seatNumber);
+        seatDiv.appendChild(studentName);
+        seatDiv.appendChild(checkInBtn);
+      }
+
+      checkInBtn.addEventListener('click', () => toggleCheckIn(seat));
+    }
+
+    async function clearAll() {
+      if (seatsData.length === 0) {
+        document.getElementById('student-input').value = '';
+        document.getElementById('seats-container').style.display = 'none';
+        document.getElementById('stats-container').style.display = 'none';
+        return;
+      }
+
+      isLoading = true;
+      document.getElementById('clear-btn').disabled = true;
+      document.getElementById('clear-btn').style.opacity = '0.6';
+
+      for (const seat of seatsData) {
+        const result = await window.dataSdk.delete(seat);
+        if (!result.isOk) {
+          console.error("Failed to delete seat:", result.error);
+        }
+      }
+
+      isLoading = false;
+      document.getElementById('clear-btn').disabled = false;
+      document.getElementById('clear-btn').style.opacity = '1';
+
+      document.getElementById('student-input').value = '';
+      document.getElementById('seats-container').style.display = 'none';
+      document.getElementById('stats-container').style.display = 'none';
+
+      showMessage('已清除����資料！', true);
+    }
+
+    function showMessage(message, isSuccess) {
+      const existingMessage = document.getElementById('temp-message');
+      if (existingMessage) {
+        existingMessage.remove();
+      }
+
+      const messageDiv = document.createElement('div');
+      messageDiv.id = 'temp-message';
+      messageDiv.className = 'fixed top-4 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-lg shadow-lg font-semibold text-lg z-50';
+      messageDiv.style.background = isSuccess ? '#10b981' : '#ef4444';
+      messageDiv.style.color = '#ffffff';
+      messageDiv.textContent = message;
+
+      document.body.appendChild(messageDiv);
+
+      setTimeout(() => {
+        messageDiv.style.opacity = '0';
+        messageDiv.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => messageDiv.remove(), 300);
+      }, 3000);
+    }
+
+    document.getElementById('assign-btn').addEventListener('click', assignSeats);
+    document.getElementById('clear-btn').addEventListener('click', clearAll);
+
+    async function onConfigChange(newConfig) {
+      config = { ...config, ...newConfig };
+
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const fontFamily = `${config.font_family || defaultConfig.font_family}, system-ui, -apple-system, sans-serif`;
+
+      document.getElementById('app-wrapper').style.background = `linear-gradient(135deg, ${config.background_color || defaultConfig.background_color} 0%, #764ba2 100%)`;
+      
+      const mainTitle = document.getElementById('main-title');
+      mainTitle.textContent = config.main_title || defaultConfig.main_title;
+      mainTitle.style.fontFamily = fontFamily;
+      mainTitle.style.fontSize = `${baseSize * 3.125}px`;
+
+      const inputLabel = document.getElementById('input-label');
+      inputLabel.textContent = config.input_label || defaultConfig.input_label;
+      inputLabel.style.fontFamily = fontFamily;
+      inputLabel.style.fontSize = `${baseSize * 1.25}px`;
+
+      const assignBtn = document.getElementById('assign-btn');
+      assignBtn.textContent = config.button_text || defaultConfig.button_text;
+      assignBtn.style.background = config.button_color || defaultConfig.button_color;
+      assignBtn.style.fontFamily = fontFamily;
+      assignBtn.style.fontSize = `${baseSize * 1.25}px`;
+
+      const clearBtn = document.getElementById('clear-btn');
+      clearBtn.textContent = config.clear_button_text || defaultConfig.clear_button_text;
+      clearBtn.style.background = config.secondary_color || defaultConfig.secondary_color;
+      clearBtn.style.fontFamily = fontFamily;
+      clearBtn.style.fontSize = `${baseSize * 1.25}px`;
+
+      updateSeatsDisplay();
+    }
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.background_color || defaultConfig.background_color,
+              set: (value) => {
+                config.background_color = value;
+                window.elementSdk.setConfig({ background_color: value });
+              }
+            },
+            {
+              get: () => config.card_color || defaultConfig.card_color,
+              set: (value) => {
+                config.card_color = value;
+                window.elementSdk.setConfig({ card_color: value });
+              }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => {
+                config.text_color = value;
+                window.elementSdk.setConfig({ text_color: value });
+              }
+            },
+            {
+              get: () => config.button_color || defaultConfig.button_color,
+              set: (value) => {
+                config.button_color = value;
+                window.elementSdk.setConfig({ button_color: value });
+              }
+            },
+            {
+              get: () => config.secondary_color || defaultConfig.secondary_color,
+              set: (value) => {
+                config.secondary_color = value;
+                window.elementSdk.setConfig({ secondary_color: value });
+              }
+            }
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => config.font_family || defaultConfig.font_family,
+            set: (value) => {
+              config.font_family = value;
+              window.elementSdk.setConfig({ font_family: value });
+            }
+          },
+          fontSizeable: {
+            get: () => config.font_size || defaultConfig.font_size,
+            set: (value) => {
+              config.font_size = value;
+              window.elementSdk.setConfig({ font_size: value });
+            }
+          }
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ["main_title", config.main_title || defaultConfig.main_title],
+          ["input_label", config.input_label || defaultConfig.input_label],
+          ["button_text", config.button_text || defaultConfig.button_text],
+          ["clear_button_text", config.clear_button_text || defaultConfig.clear_button_text],
+          ["check_in_button_text", config.check_in_button_text || defaultConfig.check_in_button_text]
+        ])
+      });
+    }
+
+    initializeDataSdk();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9ac2233272f14a0d',t:'MTc2NTQyNjI4MS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
